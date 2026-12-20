@@ -1,0 +1,31 @@
+// Modified from Terminal-3/agent-vault-starter (Apache-2.0) for BlindFill.
+// Host packages vendored there from trinity testnet-v1.0.12: host:interfaces@2.4.0, host:tenant@2.0.0.
+// Imports plain `http` only: profile values are read from the sealed map inside the enclave
+// and sent to docs.google.com; they are never returned to the caller.
+package z:blindfill@0.1.0;
+
+world blindfill {
+  import host:tenant/tenant-context@2.0.0;
+  import host:interfaces/logging@2.4.0;
+  import host:interfaces/kv-store@2.4.0;
+  import host:interfaces/http@2.4.0;
+
+  export contracts;
+}
+
+interface contracts {
+  record generic-input {
+    input:        option<list<u8>>,
+    user-profile: option<list<u8>>,
+    context:      option<list<u8>>,
+  }
+
+  /// The user seals their own profile ({ "key": "value", ... }). Refused on a delegated call.
+  save-profile:   func(req: generic-input) -> result<list<u8>, string>;
+  /// The user deletes their own profile. Refused on a delegated call.
+  forget-profile: func(req: generic-input) -> result<list<u8>, string>;
+  /// Profile key NAMES only (no values), for field mapping.
+  profile-keys:   func(req: generic-input) -> result<list<u8>, string>;
+  /// Submit a Google Form for the calling user. Output: { status, http_code, fields_filled }.
+  fill-form:      func(req: generic-input) -> result<list<u8>, string>;
+}

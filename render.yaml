@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: blindfill-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npx tsx src/server.ts
+    envVars:
+      - key: T3N_API_KEY
+        sync: false
+      - key: AGENT_DID
+        sync: false
+      - key: AGENT_API_KEY
+        sync: false
+      - key: BF_CONTRACT_NAME
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

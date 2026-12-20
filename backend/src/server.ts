@@ -1,0 +1,171 @@
+// BlindFill API. Testnet. Profile values pass through here only on save (user -> T3 enclave)
+// and are never logged, stored, or sent to the LLM.
+import express from "express";
+import { randomUUID, createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
+import {
+  T3nClient, setEnvironment, loadWasmComponent, resolveTrustAnchor, createEmailOtpAuthInput,
+  fanOutGrant, createDefaultHandlers, getNodeUrl, type BoundGrant, type RemoveTarget,
+} from "@terminal3/t3n-sdk";
+import { fetchForm, prefilledLink } from "./formParser.js";
+import { mapFields } from "./mapper.js";
+import { agentInvoke, contractVersion } from "./t3.js";
+
+setEnvironment("testnet");
+const CONTRACT = process.env.BF_CONTRACT_NAME!;
+const AGENT_DID = process.env.AGENT_DID!;
+const EVENTS = process.env.EVENTS_FILE ?? "events.jsonl";
+
+// ---- analytics: hashed DID, no PII ----
+const hashDid = (did: string) => createHash("sha256").update(`blindfill:${did}`).digest("hex").slice(0, 16);
+function logEvent(did: string, type: string, meta: Record<string, string | number | boolean> = {}) {
+  appendFileSync(EVENTS, JSON.stringify({ did_hash: hashDid(did), type, ts: Date.now(), meta }) + "\n");
+}
+
+// ---- sessions (in memory; one T3 client per signed-in user) ----
+type Pending = { resolve: (code: string) => void; done: Promise<string> };
+const pending = new Map<string, Pending>();
+const sessions = new Map<string, { client: T3nClient; did: string }>();
+const wasm = loadWasmComponent();
+const anchor = resolveTrustAnchor("testnet");
+
+function session(req: express.Request) {
+  const s = sessions.get(String(req.header("x-session") ?? ""));
+  if (!s) throw Object.assign(new Error("not signed in"), { status: 401 });
+  return s;
+}
+
+const app = express();
+app.use(express.json({ limit: "64kb" }));
+
+const route = (fn: (req: express.Request, res: express.Response) => Promise<unknown>) =>
+  (req: express.Request, res: express.Response) =>
+    fn(req, res).catch((e: any) => {
+      // Error text from our code and the contract never contains profile values.
+      res.status(e.status ?? (e.reason ? 502 : 400)).json({ error: e.reason ?? e.message ?? "error" });
+    });
+
+// 1. Email OTP sign-in → DID (read from the session, never constructed)
+app.post("/api/auth/start", route(async (req, res) => {
+  const { email } = z.object({ email: z.string().email().max(200) }).parse(req.body);
+  const id = randomUUID();
+  let resolve!: (c: string) => void;
+  const codeP = new Promise<string>((r) => (resolve = r));
+  const client = new T3nClient({ trustAnchor: await anchor, wasmComponent: await wasm, handlers: createDefaultHandlers(getNodeUrl(), await anchor) });
+  await client.handshake();
+  const done = client.authenticate(createEmailOtpAuthInput({ email, getOtpCode: () => codeP }))
+    .then((did) => { sessions.set(id, { client, did: did.value }); setTimeout(() => sessions.delete(id), 12 * 3600_000).unref(); logEvent(did.value, "signin"); return did.value; });
+  done.catch(() => pending.delete(id));
+  pending.set(id, { resolve, done });
+  setTimeout(() => pending.delete(id), 10 * 60_000).unref(); // unfinished sign-ins expire
+  res.json({ pendingId: id });
+}));
+
+app.post("/api/auth/verify", route(async (req, res) => {
+  const { pendingId, code } = z.object({ pendingId: z.string().uuid(), code: z.string().regex(/^\d{4,8}$/) }).parse(req.body);
+  const p = pending.get(pendingId);
+  if (!p) throw Object.assign(new Error("unknown or expired sign-in"), { status: 404 });
+  p.resolve(code);
+  const did = await p.done;
+  pending.delete(pendingId);
+  res.json({ session: pendingId, did });
+}));
+
+// 2. User seals their profile (own session; agent can't) — 3. and grants the agent fill-form only.
+const ProfileSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(2000));
+
+app.post("/api/profile", route(async (req, res) => {
+  const s = session(req);
+  const profile = ProfileSchema.parse(req.body);
+  const out = await s.client.executeAndDecode({
+    contract_id: CONTRACT, contract_version: await contractVersion(CONTRACT), function_name: "save-profile", input: profile,
+  });
+  logEvent(s.did, "profile_saved", { keys: Object.keys(profile).length });
+  res.json(out);
+}));
+
+app.post("/api/delegation", route(async (req, res) => {
+  const s = session(req);
+  await s.client.updateMemberDelegation(fanOutGrant<BoundGrant>(
+    { grantee: AGENT_DID, contract_id: CONTRACT, scopes: [], allowed_hosts: ["docs.google.com"] },
+    ["fill-form", "profile-keys"],
+  ));
+  logEvent(s.did, "delegation_granted");
+  res.json({ granted: ["fill-form", "profile-keys"], hosts: ["docs.google.com"] });
+}));
+
+app.delete("/api/delegation", route(async (req, res) => {
+  const s = session(req);
+  await s.client.removeMemberDelegationGrants([{ grantee: AGENT_DID, contract_id: CONTRACT } as RemoveTarget]);
+  logEvent(s.did, "delegation_revoked");
+  res.json({ revoked: true });
+}));
+
+// 4–5. Parse form, then map labels → key NAMES (agent reads names only, LLM sees names only)
+app.post("/api/form/prepare", route(async (req, res) => {
+  const s = session(req);
+  const { url } = z.object({ url: z.string().url().max(500) }).parse(req.body);
+  const form = await fetchForm(url);
+  logEvent(s.did, "form_parsed", { fields: form.fields.length, needs_sign_in: form.needsSignIn });
+  if (form.needsSignIn || form.fields.length === 0) return res.json({ form, mapping: null });
+  const { keys } = (await agentInvoke(CONTRACT, "profile-keys", s.did, {})) as { keys: string[] };
+  try {
+    res.json({ form, mapping: await mapFields(form.fields, keys) });
+  } catch (e) {
+    // No LLM credentials or a refusal: the user answers every question themselves.
+    console.warn("mapper unavailable:", (e as Error).message);
+    res.json({ form, mapping: { mappings: [], unmapped: form.fields.map((f) => f.entry) }, mapperUnavailable: true });
+  }
+}));
+
+// 6–7. Explicit approval → contract fills inside the TEE. Returns status only.
+const FillSchema = z.object({
+  approved: z.literal(true),
+  form_id: z.string().regex(/^[A-Za-z0-9_-]{20,120}$/),
+  page_count: z.number().int().min(1).max(50),
+  answers: z.array(z.union([
+    z.object({ entry: z.string().regex(/^entry\.\d+$/), key: z.string() }).strict(),
+    z.object({ entry: z.string().regex(/^entry\.\d+$/), value: z.string().max(2000) }).strict(),
+  ])).min(1).max(200),
+});
+
+app.post("/api/form/fill", route(async (req, res) => {
+  const s = session(req);
+  const { approved: _ok, ...input } = FillSchema.parse(req.body);
+  const out = (await agentInvoke(CONTRACT, "fill-form", s.did, input)) as { status: string; fields_filled: number };
+  logEvent(s.did, "form_fill", { status: out.status, fields: out.fields_filled });
+  res.json({ status: out.status, fieldsFilled: out.fields_filled });
+}));
+
+// 8. Sign-in-required fallback: the link goes to the user's own browser only. Typed values only.
+app.post("/api/form/prefill-link", route(async (req, res) => {
+  const s = session(req);
+  const { form_id, values } = z.object({
+    form_id: z.string().regex(/^[A-Za-z0-9_-]{20,120}$/),
+    values: z.record(z.string().regex(/^entry\.\d+$/), z.string().max(2000)),
+  }).parse(req.body);
+  logEvent(s.did, "prefill_link");
+  res.json({ url: prefilledLink(form_id, values) });
+}));
+
+// 9. Public stats from real events only.
+app.get("/api/stats", (_req, res) => {
+  const rows = existsSync(EVENTS) ? readFileSync(EVENTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const dids = (t?: string) => new Set(rows.filter((r) => !t || r.type === t).map((r) => r.did_hash));
+  const fills = rows.filter((r) => r.type === "form_fill" && r.meta.status === "submitted");
+  const perUser = new Map<string, number>();
+  for (const f of fills) perUser.set(f.did_hash, (perUser.get(f.did_hash) ?? 0) + 1);
+  res.json({
+    network: "testnet",
+    unique_dids: dids().size,
+    signins: rows.filter((r) => r.type === "signin").length,
+    profiles_completed: dids("profile_saved").size,
+    forms_parsed: rows.filter((r) => r.type === "form_parsed").length,
+    forms_submitted: fills.length,
+    repeat_users: [...perUser.values()].filter((n) => n >= 2).length,
+  });
+});
+
+const port = Number(process.env.PORT ?? 8787);
+app.listen(port, () => console.log(`BlindFill API on :${port} (testnet)`));
