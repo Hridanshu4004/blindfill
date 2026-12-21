@@ -22,6 +22,7 @@
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
 - [x] Public GitHub repo pushed (github.com/Hridanshu4004/blindfill)
 - [ ] Commit + push the v0.2.0 contract fix
+- [x] Render backend live: https://blindfill-api.onrender.com
 - [ ] Deploy: Render backend, Vercel frontend (set backend URL in frontend/vercel.json)
 - [ ] Events persist in a JSONL file; Render disk is wiped on redeploy → move to Supabase before launch
 - [ ] Demo video
