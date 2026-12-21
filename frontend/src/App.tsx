@@ -25,7 +25,7 @@ import { Button, Card, Input, Title, useAction, ErrorBox } from "./ui";
 import { Fill } from "./Fill";
 import { Landscape } from "./Landscape";
 
-const steps = ["Sign in", "Profile", "Access", "Fill form"];
+const steps = ["Sign in", "Access", "Profile", "Fill form"];
 export default function App() {
   const [stats, setStats] = useState(location.hash === "#stats");
   const [step, go] = useState(hasSession() ? 3 : 0);
@@ -108,9 +108,9 @@ export default function App() {
               ))}
             </nav>
             {step === 1 ? (
-              <Profile done={() => go(2)} />
+              <Grant done={() => go(2)} />
             ) : step === 2 ? (
-              <Grant done={() => go(3)} />
+              <Profile done={() => go(3)} />
             ) : (
               <Fill />
             )}
@@ -373,13 +373,13 @@ function Grant({ done }: { done: () => void }) {
   return (
     <Card>
       <Title icon={ShieldCheck} title="Allow BlindFill access">
-        Give the agent permission to match and fill questions. You can revoke
-        access here at any time.
+        Give the agent permission to seal your profile, match questions and fill forms.
+        BlindFill pays the Terminal 3 credits. You can revoke access here at any time.
       </Title>
       <Permission
         icon={KeyRound}
         title="Read field names"
-        detail="The agent sees names like cgpa. It can’t read or change your saved values."
+        detail="The agent saves your profile when you press Seal and sees names like cgpa. It never gets your values back."
       />
       <Permission
         icon={Globe2}

@@ -17,7 +17,9 @@
 - [ ] Verify Google success detection (a 200 might also be a re-rendered form with errors)
 - [x] Frontend (Vite + React + Tailwind): sign-in, profile, grant/revoke, review + explicit approve, prefill fallback, stats. Builds; runs locally
 - [x] Redesign frontend and check browser flow with isolated API fixtures at 360, 390, 768, 1280 and 1440 px. Local API checks covered stats and unauthenticated errors.
-- [ ] Test real email-OTP sign-in in the browser
+- [x] Email-OTP sign-in works on the live site
+- [x] Contract v0.3.0 (id 1347): agent saves the profile for a student who granted it (students start with 0 credits). Verified with the dev account
+- [ ] Live test: a new student presses Allow (grant may itself need credits: unknown), then Seal profile, then Fill
 - [ ] ANTHROPIC_API_KEY added and valid, but the account has $0 credit → AI mapping off; app falls back to manual choice
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
 - [x] Public GitHub repo pushed (github.com/Hridanshu4004/blindfill)

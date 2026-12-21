@@ -72,27 +72,28 @@ app.post("/api/auth/verify", route(async (req, res) => {
   res.json({ session: pendingId, did });
 }));
 
-// 2. User seals their profile (own session; agent can't) — 3. and grants the agent fill-form only.
+// 2. User grants the agent (save/forget profile, key names, fill-form; docs.google.com only) — 3. then seals the profile.
+// New students have 0 T3 credits, so the agent (funded by us) saves the profile FOR the student.
 const ProfileSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(2000));
 
 app.post("/api/profile", route(async (req, res) => {
   const s = session(req);
   const profile = ProfileSchema.parse(req.body);
-  const out = await s.client.executeAndDecode({
-    contract_id: CONTRACT, contract_version: await contractVersion(CONTRACT), function_name: "save-profile", input: profile,
-  });
+  const out = await agentInvoke(CONTRACT, "save-profile", s.did, profile);
   logEvent(s.did, "profile_saved", { keys: Object.keys(profile).length });
   res.json(out);
 }));
+
+const GRANTED = ["save-profile", "forget-profile", "profile-keys", "fill-form"];
 
 app.post("/api/delegation", route(async (req, res) => {
   const s = session(req);
   await s.client.updateMemberDelegation(fanOutGrant<BoundGrant>(
     { grantee: AGENT_DID, contract_id: CONTRACT, scopes: [], allowed_hosts: ["docs.google.com"] },
-    ["fill-form", "profile-keys"],
+    GRANTED,
   ));
   logEvent(s.did, "delegation_granted");
-  res.json({ granted: ["fill-form", "profile-keys"], hosts: ["docs.google.com"] });
+  res.json({ granted: GRANTED, hosts: ["docs.google.com"] });
 }));
 
 app.delete("/api/delegation", route(async (req, res) => {

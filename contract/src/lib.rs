@@ -51,8 +51,10 @@ mod guest {
     struct Component;
 
     impl Guest for Component {
+        // v0.3.0: an agent the student granted save-profile may save FOR that student (the agent pays;
+        // new students have 0 credits). The record is still keyed to the student's own DID.
         fn save_profile(req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::self_only_key(tenant_context::calling_user_did().as_deref(), tenant_context::is_delegated())
+            let key = logic::subject_key(tenant_context::calling_user_did().as_deref())
                 .map_err(|e| e.to_string())?;
             let profile = logic::parse_profile(input(&req)?).map_err(|e| e.to_string())?;
             let bytes = serde_json::to_vec(&profile).map_err(|e| e.to_string())?;
@@ -62,7 +64,7 @@ mod guest {
         }
 
         fn forget_profile(_req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::self_only_key(tenant_context::calling_user_did().as_deref(), tenant_context::is_delegated())
+            let key = logic::subject_key(tenant_context::calling_user_did().as_deref())
                 .map_err(|e| e.to_string())?;
             let deleted = kv_store::delete(&profile_map(), &key)?;
             logging::info("forget-profile: deleted")?;

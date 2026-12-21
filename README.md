@@ -23,10 +23,10 @@ sequenceDiagram
     S->>W: Sign in with email code
     W->>B: OTP
     B->>T: authenticate → student's DID
-    S->>W: Fill profile once
-    B->>T: save-profile (student's own session)<br/>sealed in a contract-only map
-    S->>W: Allow agent (fill-form, docs.google.com only)
+    S->>W: Allow agent (save-profile, profile-keys, fill-form; docs.google.com only)
     B->>T: updateMemberDelegation
+    S->>W: Fill profile once
+    B->>T: save-profile (agent, for this student; agent pays)<br/>sealed in a contract-only map
     S->>W: Paste a form link
     B->>G: fetch public form → field labels
     B->>T: profile-keys (agent) → key NAMES only
@@ -34,7 +34,7 @@ sequenceDiagram
     W->>S: Review: "sealed" fields + questions to answer
     S->>W: Approve
     B->>T: fill-form (agent, for this student)
-    T->>G: POST formResponse with real values (inside the enclave)
+    T->>G: GET formResponse with real values (inside the enclave)
     T-->>B: { status, fields_filled } only
 ```
 
@@ -78,7 +78,8 @@ Env vars: see `.env.example`. Never commit `.env`.
 
 - Verified on testnet: contract registered, profile sealed, agent read field names through `profile-keys`.
 - Unit tests: contract (7) and form parser pass.
-- Not yet verified: a live Google Form submission through the enclave, and email-OTP sign-in from the web app.
+- Verified: a live Google Form submission through the enclave (HTTP 200, 3 fields) and email-OTP sign-in on the live site.
+- New students start with 0 T3 credits, so the BlindFill agent pays for saving and filling (contract v0.3.0).
 - Forms that need Google sign-in or file upload can't be auto-submitted; BlindFill gives a prefilled link instead.
 
 ## Credits
