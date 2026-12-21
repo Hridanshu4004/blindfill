@@ -43,6 +43,12 @@ const route = (fn: (req: express.Request, res: express.Response) => Promise<unkn
   (req: express.Request, res: express.Response) =>
     fn(req, res).catch((e: any) => {
       // Error text from our code and the contract never contains profile values.
+      if (/InsufficientCredit/.test(String(e?.message))) {
+        // Testnet: a new account has 0 T3 credits and T3 checks for a balance before the user's own grant step.
+        const s = sessions.get(String(req.header("x-session") ?? ""));
+        if (s) logEvent(s.did, "insufficient_credit");
+        return res.status(402).json({ error: "Your new Terminal 3 testnet account has no credits yet, so it can't give access. We've asked Terminal 3 to enable credits for new users. Please try again later." });
+      }
       res.status(e.status ?? (e.reason ? 502 : 400)).json({ error: e.reason ?? e.message ?? "error" });
     });
 

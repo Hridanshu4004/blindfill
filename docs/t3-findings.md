@@ -49,3 +49,13 @@ Status key: VERIFIED-TYPES = confirmed in installed .d.ts; DOCS = stated in docs
 - Conclusion: the plain `http` host parses the REQUEST payload as JSON; HTML responses are fine.
   Google Forms accepts GET formResponse?entry.X=..., so submit works with payload None.
 - Still to confirm: the test form's Responses count should be 1 (the 2 POST tries never left the host).
+
+## 2026-12-22: new students can't grant (blocker)
+- New email-OTP user (0 credits) → updateMemberDelegation fails:
+  `InsufficientCredit (account=<student hex>, required=10000000000, available=0)` = 10,000 credits checked up front.
+- Actual charge is far lower (dev account paid ~190 for a grant), so it is a balance pre-check.
+- No sponsor/paymaster in SDK 5.49.0. Agent acting for a member needs member_delegation ∩ org_delegation,
+  so the student's own grant can't be skipped. Self-admit welcome credits refuse non-wallet (email) users.
+- Org funding (fundAgent works for any org member) would need 10,000 credits per student: not affordable.
+- Dev account itself is at ~11,950: below 10,000 its own session calls (grant, register) would fail too.
+- Asked T3 (Telegram) for a fix: mint/sponsor credits for end users, or a lower check on delegation.
