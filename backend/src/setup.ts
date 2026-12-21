@@ -7,11 +7,29 @@ import { devSession, contractVersion, agentInvoke, CONTRACT_TAIL } from "./t3.js
 
 const ENV_FILE = "../my-t3n-app/.env";
 const WASM = "../contract/target/wasm32-wasip2/release/blindfill_contract.wasm";
-const VERSION = "0.1.0";
+const VERSION = process.env.BF_VERSION ?? "0.1.0";
 const arg = (f: string) => process.argv.includes(f);
 
 const { t3n, tenant, tenantDid, contractName } = await devSession();
 console.log("tenant:", tenantDid, "| contract:", contractName);
+
+// New version of the already-registered contract (BF_VERSION, e.g. 0.2.0). Guarded per version.
+if (arg("--register-version")) {
+  const v = process.env.BF_VERSION;
+  const flag = `BF_REGISTERED_${String(v).replace(/\W/g, "_")}`;
+  if (!v || !process.env.BF_CONTRACT_ID) throw new Error("need BF_VERSION and an existing BF_CONTRACT_ID");
+  if (process.env[flag]) console.log("already registered", v, "id", process.env[flag]);
+  else {
+    const { contract_id } = await tenant.contracts.register({ tail: CONTRACT_TAIL, version: v, wasm: readFileSync(WASM) });
+    appendFileSync(ENV_FILE, `${flag}=${contract_id}\n`);
+    console.log("registered", contractName, v, "id", contract_id, "| previous id", process.env.BF_CONTRACT_ID);
+    if (String(contract_id) !== String(process.env.BF_CONTRACT_ID)) {
+      const ids = [Number(process.env.BF_CONTRACT_ID), Number(contract_id)];
+      await tenant.maps.update("profiles", { writers: { only: ids }, readers: { only: ids } });
+      console.log("map profiles ACL now", ids.join(","));
+    }
+  }
+}
 
 if (arg("--register")) {
   if (process.env.BF_CONTRACT_ID) {

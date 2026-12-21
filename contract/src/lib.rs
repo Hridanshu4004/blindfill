@@ -82,23 +82,25 @@ mod guest {
             let profile = load_profile(&key)?;
             let (body, fields_filled) = logic::build_body(&fill, &profile).map_err(|e| e.to_string())?;
 
-            let resp = http::call(&http::Request {
-                method: http::Verb::Post,
-                url: logic::form_response_url(&fill.form_id),
-                headers: Some(alloc::vec![(
-                    "Content-Type".to_string(),
-                    "application/x-www-form-urlencoded".to_string(),
-                )]),
-                payload: Some(body.into_bytes()),
-            })
-            .map_err(|e| format!("http: {e}"))?;
-
-            let status = logic::submit_status(resp.code);
-            logging::info(&format!("fill-form: http {} -> {status}", resp.code))?;
+            // GET with the answers in the query string and no request body: T3's plain `http`
+            // host failed with `host/http.parse_payload` on a urlencoded POST body (testnet, 2026-12-21).
+            let url = format!("{}?{}", logic::form_response_url(&fill.form_id), body);
+            let (status, code) = match http::call(&http::Request {
+                method: http::Verb::Get,
+                url,
+                headers: None,
+                payload: None,
+            }) {
+                Ok(resp) => (logic::submit_status(resp.code), resp.code),
+                // The host could not parse Google's HTML reply. The request was sent, but the outcome is unknown.
+                Err(e) if e.contains("parse_payload") => ("unconfirmed", 0),
+                Err(e) => return Err(format!("http: {e}")),
+            };
+            logging::info(&format!("fill-form: http {code} -> {status}"))?;
             // The response page is never returned: only a status and a count.
             reply(json!({
                 "status": status,
-                "http_code": resp.code,
+                "http_code": code,
                 "fields_filled": fields_filled,
                 "custom": { "bf_op": "fill_form", "bf_status": status, "bf_fields": fields_filled.to_string() },
             }))

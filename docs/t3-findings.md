@@ -36,3 +36,16 @@ Status key: VERIFIED-TYPES = confirmed in installed .d.ts; DOCS = stated in docs
 - `createAgent(orgDid, name, { initialCredits })`, `fundAgent(agentDid, amount)`. 1 credit = 1,000,000 base units.
 - No call shows an agent's balance; can't self-fund org balance.
 - `createUsageReportClientFromSession(t3n, baseUrl).getOrgUsageReport({ orgDid, fromMs, toMs })` (org admin only).
+
+## 2026-12-21: first real fill-form (testnet)
+- profile-keys via agent: works. Agent's 50 credits ran out after few calls; funded +100.
+- fill-form POST (urlencoded body) to docs.google.com → 400 `bad_request`,
+  "contract error: http: host/http.parse_payload: expected value at line 1 column 1",
+  request_id f7c32467-0b7c-42f5-b993-570426e1db5b. err.reason undefined (SDK hides body).
+- Docs (http/placeholders/flight/common-errors pages) are silent on JSON-only bodies; placeholders only
+  documented in bodies and only for schema fields (name/email), so no use for roll_no/cgpa.
+- Attempt log (fix session): 1) register v0.2.0 (GET, no body) → id 1342, map ACL → 1334,1342, ~1420 credits.
+  2) fill-form v0.2.0 → {"status":"submitted","http_code":200,"fields_filled":3}.
+- Conclusion: the plain `http` host parses the REQUEST payload as JSON; HTML responses are fine.
+  Google Forms accepts GET formResponse?entry.X=..., so submit works with payload None.
+- Still to confirm: the test form's Responses count should be 1 (the 2 POST tries never left the host).

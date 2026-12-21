@@ -8,18 +8,21 @@
 - [x] `contract/` (from agent-vault-starter): save/forget-profile, profile-keys, fill-form. 7 unit tests pass. Registered id 1334
 - [x] Fictional test profile sealed; agent granted fill-form + profile-keys, egress docs.google.com only
 - [x] Agent funded 50 credits; profile-keys as agent returned key names (verified on testnet)
-- [ ] **You:** make a test Google Form (Name, Roll No, CGPA short answers), send its viewform link
-- [ ] 1 real submit to OUR OWN test form → confirms docs.google.com egress works
-- [ ] Decide: BlindFill vs OfferPulse fallback (only if egress is refused)
+- [x] Test Google Form made (BlindFill Test: Name, Roll No, CGPA)
+- [x] 1 real submit to our own test form via the enclave (docs.google.com egress works)
+  - [x] Fixed: contract v0.2.0 submits via GET (no body). Real submit returned 200 + 3 fields. Confirm Responses = 1 on the form.
+- [x] BlindFill confirmed (egress works); OfferPulse fallback not needed
 - [x] Backend: form parser, Claude mapper (key names only), Express API (OTP sign-in, profile, delegation grant/revoke,
       prepare, fill, prefill-link, /stats). Typechecks; server boots. NOT tested against a live form or real OTP yet
 - [ ] Verify Google success detection (a 200 might also be a re-rendered form with errors)
 - [x] Frontend (Vite + React + Tailwind): sign-in, profile, grant/revoke, review + explicit approve, prefill fallback, stats. Builds; runs locally
 - [x] Redesign frontend and check browser flow with isolated API fixtures at 360, 390, 768, 1280 and 1440 px. Local API checks covered stats and unauthenticated errors.
 - [ ] Test real email-OTP sign-in in the browser
-- [ ] Add ANTHROPIC_API_KEY so AI mapping turns on (falls back to manual answers without it)
+- [ ] ANTHROPIC_API_KEY added and valid, but the account has $0 credit → AI mapping off; app falls back to manual choice
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
-- [ ] Deploy: push public GitHub repo, Render backend, Vercel frontend (set backend URL in frontend/vercel.json)
+- [x] Public GitHub repo pushed (github.com/Hridanshu4004/blindfill)
+- [ ] Commit + push the v0.2.0 contract fix
+- [ ] Deploy: Render backend, Vercel frontend (set backend URL in frontend/vercel.json)
 - [ ] Events persist in a JSONL file; Render disk is wiped on redeploy → move to Supabase before launch
 - [ ] Demo video
 
