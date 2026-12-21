@@ -2,12 +2,15 @@ services:
   - type: web
     name: blindfill-api
     runtime: node
+    plan: free
     rootDir: backend
     buildCommand: npm ci
-    startCommand: npx tsx src/server.ts
+    startCommand: npm start
+    healthCheckPath: /api/stats
     envVars:
-      - key: T3N_API_KEY
-        sync: false
+      - key: NODE_VERSION
+        value: "24"
+      # T3N_API_KEY (tenant admin key) is NOT needed here: only local setup scripts use it.
       - key: AGENT_DID
         sync: false
       - key: AGENT_API_KEY
