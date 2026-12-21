@@ -17,7 +17,8 @@
 - [ ] Verify Google success detection (a 200 might also be a re-rendered form with errors)
 - [x] Frontend (Vite + React + Tailwind): sign-in, profile, grant/revoke, review + explicit approve, prefill fallback, stats. Builds; runs locally
 - [x] Redesign frontend and check browser flow with isolated API fixtures at 360, 390, 768, 1280 and 1440 px. Local API checks covered stats and unauthenticated errors.
-- [ ] Test real email-OTP sign-in in the browser
+- [x] Contract v0.3.0: allow delegated `save-profile` via `subject_key`, agent pays via user delegation, sanitize backend errors (unbuilt/unregistered until Rust + `my-t3n-app/.env` available)
+- [ ] Build + register contract v0.3.0 (`setup.ts --register-version`), test real email-OTP sign-in + delegation + seal profile in browser
 - [ ] ANTHROPIC_API_KEY added and valid, but the account has $0 credit → AI mapping off; app falls back to manual choice
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
 - [x] Public GitHub repo pushed (github.com/Hridanshu4004/blindfill)

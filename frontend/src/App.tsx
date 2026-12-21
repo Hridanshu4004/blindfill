@@ -25,7 +25,7 @@ import { Button, Card, Input, Title, useAction, ErrorBox } from "./ui";
 import { Fill } from "./Fill";
 import { Landscape } from "./Landscape";
 
-const steps = ["Sign in", "Profile", "Access", "Fill form"];
+const steps = ["Sign in", "Access", "Profile", "Fill form"];
 export default function App() {
   const [stats, setStats] = useState(location.hash === "#stats");
   const [step, go] = useState(hasSession() ? 3 : 0);
@@ -108,9 +108,9 @@ export default function App() {
               ))}
             </nav>
             {step === 1 ? (
-              <Profile done={() => go(2)} />
+              <Grant done={() => go(2)} />
             ) : step === 2 ? (
-              <Grant done={() => go(3)} />
+              <Profile done={() => go(3)} />
             ) : (
               <Fill />
             )}
@@ -377,9 +377,14 @@ function Grant({ done }: { done: () => void }) {
         access here at any time.
       </Title>
       <Permission
+        icon={LockKeyhole}
+        title="Seal your profile"
+        detail="Saves the details you submit into your encrypted record so you don’t need testnet credits."
+      />
+      <Permission
         icon={KeyRound}
         title="Read field names"
-        detail="The agent sees names like cgpa. It can’t read or change your saved values."
+        detail="The agent sees names like cgpa. It can’t read your saved values back."
       />
       <Permission
         icon={Globe2}

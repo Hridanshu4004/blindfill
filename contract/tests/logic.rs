@@ -66,10 +66,11 @@ fn profile_key_rules() {
 }
 
 #[test]
-fn agent_cannot_save_or_forget() {
+fn forget_is_self_only_and_subject_key_requires_user() {
     let user = [0x22; 20];
     assert_eq!(self_only_key(Some(&user), true), Err(FillError::DelegatedCallerNotAllowed));
     assert_eq!(self_only_key(None, false), Err(FillError::NoCallingUser));
+    assert_eq!(subject_key(None), Err(FillError::NoCallingUser));
     assert!(subject_key(Some(&user)).is_ok());
 }
 

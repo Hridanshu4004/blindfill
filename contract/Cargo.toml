@@ -1,7 +1,7 @@
 # Modified from Terminal-3/agent-vault-starter (Apache-2.0) for BlindFill.
 [package]
 name = "blindfill-contract"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Starter T3N tenant contract: a private customer vault that agents can only ask yes/no questions of"

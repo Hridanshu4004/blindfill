@@ -39,11 +39,27 @@ function session(req: express.Request) {
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 
+const AGENT_FUNCTIONS = ["save-profile", "profile-keys", "fill-form"];
+
+function publicError(e: any): { status: number; error: string } {
+  const raw = String(e?.reason ?? e?.message ?? "error");
+  if (/InsufficientCredit|OutOfCredit/i.test(raw)) {
+    return { status: 503, error: "BlindFill is temporarily out of testnet credits. Please try again later." };
+  }
+  if (/DelegatedCallerNotAllowed|only the user can do this|not authorized|delegat/i.test(raw)) {
+    return { status: 403, error: "Please allow BlindFill access first, then try again." };
+  }
+  const safe = raw.replace(/\baccount=[0-9a-f]+/gi, "account=[hidden]").replace(/did:t3n:[0-9a-f]+/gi, "did:t3n:[hidden]");
+  return { status: e?.status ?? (e?.reason ? 502 : 400), error: safe };
+}
+
 const route = (fn: (req: express.Request, res: express.Response) => Promise<unknown>) =>
   (req: express.Request, res: express.Response) =>
     fn(req, res).catch((e: any) => {
       // Error text from our code and the contract never contains profile values.
-      res.status(e.status ?? (e.reason ? 502 : 400)).json({ error: e.reason ?? e.message ?? "error" });
+      const { status, error } = publicError(e);
+      if (status >= 500) console.error("request failed:", status, String(e?.reason ?? e?.message ?? "error").replace(/did:t3n:[0-9a-f]+/gi, "did:t3n:[redacted]").replace(/\baccount=[0-9a-f]+/gi, "account=[redacted]"));
+      res.status(status).json({ error });
     });
 
 // 1. Email OTP sign-in → DID (read from the session, never constructed)
@@ -72,15 +88,14 @@ app.post("/api/auth/verify", route(async (req, res) => {
   res.json({ session: pendingId, did });
 }));
 
-// 2. User seals their profile (own session; agent can't) — 3. and grants the agent fill-form only.
+// 2. User grants the agent save-profile, profile-keys and fill-form (docs.google.com only) —
+// 3. then seals their profile via the funded agent (new email-OTP users start with 0 T3 credits).
 const ProfileSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(2000));
 
 app.post("/api/profile", route(async (req, res) => {
   const s = session(req);
   const profile = ProfileSchema.parse(req.body);
-  const out = await s.client.executeAndDecode({
-    contract_id: CONTRACT, contract_version: await contractVersion(CONTRACT), function_name: "save-profile", input: profile,
-  });
+  const out = await agentInvoke(CONTRACT, "save-profile", s.did, profile);
   logEvent(s.did, "profile_saved", { keys: Object.keys(profile).length });
   res.json(out);
 }));
@@ -89,10 +104,10 @@ app.post("/api/delegation", route(async (req, res) => {
   const s = session(req);
   await s.client.updateMemberDelegation(fanOutGrant<BoundGrant>(
     { grantee: AGENT_DID, contract_id: CONTRACT, scopes: [], allowed_hosts: ["docs.google.com"] },
-    ["fill-form", "profile-keys"],
+    AGENT_FUNCTIONS,
   ));
   logEvent(s.did, "delegation_granted");
-  res.json({ granted: ["fill-form", "profile-keys"], hosts: ["docs.google.com"] });
+  res.json({ granted: AGENT_FUNCTIONS, hosts: ["docs.google.com"] });
 }));
 
 app.delete("/api/delegation", route(async (req, res) => {

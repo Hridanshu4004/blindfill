@@ -52,8 +52,9 @@ mod guest {
 
     impl Guest for Component {
         fn save_profile(req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::self_only_key(tenant_context::calling_user_did().as_deref(), tenant_context::is_delegated())
-                .map_err(|e| e.to_string())?;
+            // Uses subject_key so the user can delegate save-profile to the funded agent
+            // (new email-OTP users start with 0 T3 credits). Calling user DID is verified by the host.
+            let key = logic::subject_key(tenant_context::calling_user_did().as_deref()).map_err(|e| e.to_string())?;
             let profile = logic::parse_profile(input(&req)?).map_err(|e| e.to_string())?;
             let bytes = serde_json::to_vec(&profile).map_err(|e| e.to_string())?;
             kv_store::put(&profile_map(), &key, &bytes)?;

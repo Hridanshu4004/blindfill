@@ -65,10 +65,10 @@ if (arg("--grant")) {
   await t3n.updateMemberDelegation(
     fanOutGrant<BoundGrant>(
       { grantee: process.env.AGENT_DID!, contract_id: contractName, scopes: [], allowed_hosts: ["docs.google.com"] },
-      ["fill-form", "profile-keys"],
+      ["save-profile", "profile-keys", "fill-form"],
     ),
   );
-  console.log("granted agent fill-form + profile-keys, egress docs.google.com only");
+  console.log("granted agent save-profile + profile-keys + fill-form, egress docs.google.com only");
 }
 
 const fundIdx = process.argv.indexOf("--fund");
