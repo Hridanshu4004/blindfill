@@ -26,7 +26,10 @@ function logEvent(did: string, type: string, meta: Record<string, string | numbe
 // ---- sessions (in memory; one T3 client per signed-in user) ----
 type Pending = { resolve: (code: string) => void; done: Promise<string> };
 const pending = new Map<string, Pending>();
-const sessions = new Map<string, { client: T3nClient; did: string }>();
+// access: "t3" = the student's own T3 grant to the agent; "app" = no T3 credits for the grant, so
+// BlindFill records the student's consent here and the agent calls directly for this signed-in DID.
+type Session = { client: T3nClient; did: string; access?: "t3" | "app" };
+const sessions = new Map<string, Session>();
 const wasm = loadWasmComponent();
 const anchor = resolveTrustAnchor("testnet");
 
@@ -34,6 +37,16 @@ function session(req: express.Request) {
   const s = sessions.get(String(req.header("x-session") ?? ""));
   if (!s) throw Object.assign(new Error("not signed in"), { status: 401 });
   return s;
+}
+
+const DID_RE = /^did:t3n:[0-9a-f]{40}$/;
+
+/** Contract call for a signed-in student who allowed access. The DID comes only from their T3 session. */
+function forStudent(s: Session, fn: string, input: unknown) {
+  if (!s.access) throw Object.assign(new Error("allow access first"), { status: 403 });
+  if (s.access === "t3") return agentInvoke(CONTRACT, fn, s.did, input);
+  if (!DID_RE.test(s.did)) throw Object.assign(new Error("unexpected DID format"), { status: 400 });
+  return agentInvoke(CONTRACT, fn, undefined, { subject: s.did, data: input });
 }
 
 const app = express();
@@ -80,12 +93,13 @@ app.post("/api/auth/verify", route(async (req, res) => {
 
 // 2. User grants the agent (save/forget profile, key names, fill-form; docs.google.com only) — 3. then seals the profile.
 // New students have 0 T3 credits, so the agent (funded by us) saves the profile FOR the student.
+// Every profile/form call needs access first (see forStudent).
 const ProfileSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(2000));
 
 app.post("/api/profile", route(async (req, res) => {
   const s = session(req);
   const profile = ProfileSchema.parse(req.body);
-  const out = await agentInvoke(CONTRACT, "save-profile", s.did, profile);
+  const out = await forStudent(s, "save-profile", profile);
   logEvent(s.did, "profile_saved", { keys: Object.keys(profile).length });
   res.json(out);
 }));
@@ -94,17 +108,26 @@ const GRANTED = ["save-profile", "forget-profile", "profile-keys", "fill-form"];
 
 app.post("/api/delegation", route(async (req, res) => {
   const s = session(req);
-  await s.client.updateMemberDelegation(fanOutGrant<BoundGrant>(
-    { grantee: AGENT_DID, contract_id: CONTRACT, scopes: [], allowed_hosts: ["docs.google.com"] },
-    GRANTED,
-  ));
-  logEvent(s.did, "delegation_granted");
-  res.json({ granted: GRANTED, hosts: ["docs.google.com"] });
+  try {
+    await s.client.updateMemberDelegation(fanOutGrant<BoundGrant>(
+      { grantee: AGENT_DID, contract_id: CONTRACT, scopes: [], allowed_hosts: ["docs.google.com"] },
+      GRANTED,
+    ));
+    s.access = "t3";
+  } catch (e: any) {
+    // Testnet: a new account has 0 credits and T3 checks for 10,000 before the grant. Fall back to
+    // consent recorded by BlindFill (Plan B); the contract still keys every record to this DID.
+    if (!/InsufficientCredit/.test(String(e?.message))) throw e;
+    s.access = "app";
+  }
+  logEvent(s.did, "delegation_granted", { mode: s.access });
+  res.json({ granted: GRANTED, hosts: ["docs.google.com"], mode: s.access });
 }));
 
 app.delete("/api/delegation", route(async (req, res) => {
   const s = session(req);
-  await s.client.removeMemberDelegationGrants([{ grantee: AGENT_DID, contract_id: CONTRACT } as RemoveTarget]);
+  if (s.access === "t3") await s.client.removeMemberDelegationGrants([{ grantee: AGENT_DID, contract_id: CONTRACT } as RemoveTarget]);
+  s.access = undefined;
   logEvent(s.did, "delegation_revoked");
   res.json({ revoked: true });
 }));
@@ -116,7 +139,7 @@ app.post("/api/form/prepare", route(async (req, res) => {
   const form = await fetchForm(url);
   logEvent(s.did, "form_parsed", { fields: form.fields.length, needs_sign_in: form.needsSignIn });
   if (form.needsSignIn || form.fields.length === 0) return res.json({ form, mapping: null });
-  const { keys } = (await agentInvoke(CONTRACT, "profile-keys", s.did, {})) as { keys: string[] };
+  const { keys } = (await forStudent(s, "profile-keys", {})) as { keys: string[] };
   try {
     res.json({ form, mapping: await mapFields(form.fields, keys) });
   } catch (e) {
@@ -140,7 +163,7 @@ const FillSchema = z.object({
 app.post("/api/form/fill", route(async (req, res) => {
   const s = session(req);
   const { approved: _ok, ...input } = FillSchema.parse(req.body);
-  const out = (await agentInvoke(CONTRACT, "fill-form", s.did, input)) as { status: string; fields_filled: number };
+  const out = (await forStudent(s, "fill-form", input)) as { status: string; fields_filled: number };
   logEvent(s.did, "form_fill", { status: out.status, fields: out.fields_filled });
   res.json({ status: out.status, fieldsFilled: out.fields_filled });
 }));

@@ -69,7 +69,7 @@ if (arg("--grant")) {
       ["save-profile", "forget-profile", "profile-keys", "fill-form"],
     ),
   );
-  console.log("granted agent fill-form + profile-keys, egress docs.google.com only");
+  console.log("granted agent save-profile, forget-profile, profile-keys, fill-form; egress docs.google.com only");
 }
 
 const fundIdx = process.argv.indexOf("--fund");

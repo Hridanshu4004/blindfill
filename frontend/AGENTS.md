@@ -53,7 +53,7 @@ All JSON. Errors: non-2xx with `{ "error": string }` (never contains profile val
 | `POST /api/auth/start` | `{ email }` | `{ pendingId }` (an email code is sent) |
 | `POST /api/auth/verify` | `{ pendingId, code }` (code 4–8 digits) | `{ session, did }` |
 | `POST /api/profile` | `{ [key]: string }` | `{ saved: true, keys: number }` |
-| `POST /api/delegation` | `{}` | `{ granted: ["fill-form","profile-keys"], hosts: ["docs.google.com"] }` |
+| `POST /api/delegation` | `{}` | `{ granted: [...], hosts: ["docs.google.com"], mode: "t3" \| "app" }` (call before profile/form) |
 | `DELETE /api/delegation` | none | `{ revoked: true }` |
 | `POST /api/form/prepare` | `{ url }` (`https://docs.google.com/forms/d/e/<id>/viewform`) | `{ form, mapping, mapperUnavailable? }` |
 | `POST /api/form/fill` | `{ approved: true, form_id, page_count, answers }` | `{ status, fieldsFilled }` |

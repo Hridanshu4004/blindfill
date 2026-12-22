@@ -80,6 +80,10 @@ Env vars: see `.env.example`. Never commit `.env`.
 - Unit tests: contract (7) and form parser pass.
 - Verified: a live Google Form submission through the enclave (HTTP 200, 3 fields) and email-OTP sign-in on the live site.
 - New students start with 0 T3 credits, so the BlindFill agent pays for saving and filling (contract v0.3.0).
+- Testnet: T3 checks for 10,000 credits on the student's own account before their grant to the agent. When that
+  fails, BlindFill records the student's consent itself and the agent calls the contract directly, naming the
+  student's DID from their own sign-in (contract v0.4.0). In that mode BlindFill, not T3, enforces consent;
+  the profile is still sealed in the enclave and keyed to the student's DID.
 - Forms that need Google sign-in or file upload can't be auto-submitted; BlindFill gives a prefilled link instead.
 
 ## Credits

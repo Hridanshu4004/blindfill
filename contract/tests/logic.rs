@@ -80,3 +80,43 @@ fn status_mapping() {
     assert_eq!(submit_status(400), "rejected");
     assert_eq!(submit_status(500), "failed");
 }
+
+// ---- v0.4.0 resolve_call ----
+const STUDENT: &str = "2a07ce3042484c6675a68e4e2ecc8af1b0f2c4dd";
+
+fn agent() -> Vec<u8> { hex::decode(AGENT_DID_HEX).unwrap() }
+
+#[test]
+fn agent_direct_call_uses_named_subject_and_inner_data() {
+    let a = agent();
+    let input = format!(r#"{{"subject":"did:t3n:{STUDENT}","data":{{"cgpa":"9"}}}}"#);
+    let (key, data) = resolve_call(Some(&a), Some(&a), false, input.as_bytes()).unwrap();
+    assert_eq!(key, STUDENT.as_bytes());
+    // Same key a delegated call for that student gets.
+    assert_eq!(key, record_key(&hex::decode(STUDENT).unwrap()));
+    assert_eq!(data, br#"{"cgpa":"9"}"#);
+}
+
+#[test]
+fn other_callers_cannot_name_a_subject() {
+    let me = hex::decode(STUDENT).unwrap();
+    let a = agent();
+    let input = br#"{"subject":"did:t3n:1111111111111111111111111111111111111111","data":{}}"#;
+    // A normal user: own key, input untouched.
+    let (key, data) = resolve_call(Some(&me), Some(&me), false, input).unwrap();
+    assert_eq!(key, STUDENT.as_bytes());
+    assert_eq!(data, input);
+    // A delegated call (agent acting for a member): the member's key, input untouched.
+    let (key, _) = resolve_call(Some(&me), Some(&a), true, input).unwrap();
+    assert_eq!(key, STUDENT.as_bytes());
+}
+
+#[test]
+fn agent_direct_call_rejects_bad_subjects() {
+    let a = agent();
+    for bad in [r#"{"data":{}}"#, r#"{"subject":"did:t3n:XYZ","data":{}}"#,
+                &format!(r#"{{"subject":"did:t3n:{AGENT_DID_HEX}"}}"#), r#"{"cgpa":"9"}"#] {
+        assert!(resolve_call(Some(&a), Some(&a), false, bad.as_bytes()).is_err(), "{bad}");
+    }
+    assert!(resolve_call(None, None, false, b"{}").is_err());
+}

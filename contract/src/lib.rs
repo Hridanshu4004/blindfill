@@ -35,8 +35,17 @@ mod guest {
         format!("z:{}:{}", hex::encode(tenant_context::tenant_did()), logic::PROFILE_MAP_TAIL)
     }
 
-    fn input(req: &GenericInput) -> Result<&[u8], String> {
-        req.input.as_deref().ok_or_else(|| FillError::InvalidInput("missing input".to_string()).to_string())
+    /// (record key, real input). Delegated or own call: the caller's DID. Direct call by the
+    /// BlindFill agent (v0.4.0): the student named in the input. See logic::resolve_call.
+    fn resolve(req: &GenericInput) -> Result<(Vec<u8>, Vec<u8>), String> {
+        let raw = req.input.as_deref().unwrap_or(b"{}");
+        logic::resolve_call(
+            tenant_context::calling_user_did().as_deref(),
+            tenant_context::authenticated_did().as_deref(),
+            tenant_context::is_delegated(),
+            raw,
+        )
+        .map_err(|e| e.to_string())
     }
 
     fn reply(value: serde_json::Value) -> Result<Vec<u8>, String> {
@@ -54,33 +63,31 @@ mod guest {
         // v0.3.0: an agent the student granted save-profile may save FOR that student (the agent pays;
         // new students have 0 credits). The record is still keyed to the student's own DID.
         fn save_profile(req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::subject_key(tenant_context::calling_user_did().as_deref())
-                .map_err(|e| e.to_string())?;
-            let profile = logic::parse_profile(input(&req)?).map_err(|e| e.to_string())?;
+            let (key, input) = resolve(&req)?;
+            let profile = logic::parse_profile(&input).map_err(|e| e.to_string())?;
             let bytes = serde_json::to_vec(&profile).map_err(|e| e.to_string())?;
             kv_store::put(&profile_map(), &key, &bytes)?;
             logging::info("save-profile: saved")?;
             reply(json!({ "saved": true, "keys": profile.len(), "custom": { "bf_op": "save_profile" } }))
         }
 
-        fn forget_profile(_req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::subject_key(tenant_context::calling_user_did().as_deref())
-                .map_err(|e| e.to_string())?;
+        fn forget_profile(req: GenericInput) -> Result<Vec<u8>, String> {
+            let (key, _) = resolve(&req)?;
             let deleted = kv_store::delete(&profile_map(), &key)?;
             logging::info("forget-profile: deleted")?;
             reply(json!({ "deleted": deleted, "custom": { "bf_op": "forget_profile" } }))
         }
 
-        fn profile_keys(_req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::subject_key(tenant_context::calling_user_did().as_deref()).map_err(|e| e.to_string())?;
+        fn profile_keys(req: GenericInput) -> Result<Vec<u8>, String> {
+            let (key, _) = resolve(&req)?;
             let profile = load_profile(&key)?;
             let keys: Vec<&String> = profile.keys().collect();
             reply(json!({ "keys": keys, "custom": { "bf_op": "profile_keys" } }))
         }
 
         fn fill_form(req: GenericInput) -> Result<Vec<u8>, String> {
-            let key = logic::subject_key(tenant_context::calling_user_did().as_deref()).map_err(|e| e.to_string())?;
-            let fill = logic::parse_fill(input(&req)?).map_err(|e| e.to_string())?;
+            let (key, input) = resolve(&req)?;
+            let fill = logic::parse_fill(&input).map_err(|e| e.to_string())?;
             let profile = load_profile(&key)?;
             let (body, fields_filled) = logic::build_body(&fill, &profile).map_err(|e| e.to_string())?;
 

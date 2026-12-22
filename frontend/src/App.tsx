@@ -375,6 +375,8 @@ function Grant({ done }: { done: () => void }) {
       <Title icon={ShieldCheck} title="Allow BlindFill access">
         Give the agent permission to seal your profile, match questions and fill forms.
         BlindFill pays the Terminal 3 credits. You can revoke access here at any time.
+        On testnet, new accounts have no credits for the Terminal 3 grant, so BlindFill records your
+        permission instead and its agent acts only for your signed-in account.
       </Title>
       <Permission
         icon={KeyRound}
