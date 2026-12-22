@@ -24,7 +24,8 @@ if (arg("--register-version")) {
     appendFileSync(ENV_FILE, `${flag}=${contract_id}\n`);
     console.log("registered", contractName, v, "id", contract_id, "| previous id", process.env.BF_CONTRACT_ID);
     if (String(contract_id) !== String(process.env.BF_CONTRACT_ID)) {
-      const ids = [Number(process.env.BF_CONTRACT_ID), Number(contract_id)];
+      const prev = Object.entries(process.env).filter(([k]) => k.startsWith("BF_REGISTERED_")).map(([, v]) => Number(v));
+      const ids = [...new Set([Number(process.env.BF_CONTRACT_ID), ...prev, Number(contract_id)])];
       await tenant.maps.update("profiles", { writers: { only: ids }, readers: { only: ids } });
       console.log("map profiles ACL now", ids.join(","));
     }
@@ -65,10 +66,10 @@ if (arg("--grant")) {
   await t3n.updateMemberDelegation(
     fanOutGrant<BoundGrant>(
       { grantee: process.env.AGENT_DID!, contract_id: contractName, scopes: [], allowed_hosts: ["docs.google.com"] },
-      ["save-profile", "profile-keys", "fill-form"],
+      ["save-profile", "forget-profile", "profile-keys", "fill-form"],
     ),
   );
-  console.log("granted agent save-profile + profile-keys + fill-form, egress docs.google.com only");
+  console.log("granted agent save-profile, forget-profile, profile-keys, fill-form; egress docs.google.com only");
 }
 
 const fundIdx = process.argv.indexOf("--fund");

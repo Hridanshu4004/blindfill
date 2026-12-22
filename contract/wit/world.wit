@@ -20,7 +20,7 @@ interface contracts {
     context:      option<list<u8>>,
   }
 
-  /// Seal the calling user's profile ({ "key": "value", ... }). Allowed directly or via user delegation.
+  /// The user seals their own profile ({ "key": "value", ... }). Refused on a delegated call.
   save-profile:   func(req: generic-input) -> result<list<u8>, string>;
   /// The user deletes their own profile. Refused on a delegated call.
   forget-profile: func(req: generic-input) -> result<list<u8>, string>;

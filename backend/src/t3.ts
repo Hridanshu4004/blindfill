@@ -36,8 +36,9 @@ export async function contractVersion(contractName: string) {
   return getContractVersion(getNodeUrl(), contractName);
 }
 
-/** Agent call on behalf of a user who granted it. Billed to the agent. */
-export async function agentInvoke(contractName: string, fn: string, userDid: string, input: unknown) {
+/** Agent call, billed to the agent. With userDid: on behalf of a user who granted it on T3.
+ *  Without: a direct agent call (contract v0.4.0 reads the student from the input). */
+export async function agentInvoke(contractName: string, fn: string, userDid: string | undefined, input: unknown) {
   return invoke({
     baseUrl: getNodeUrl(),
     apiKey: need("AGENT_API_KEY"),
@@ -45,7 +46,7 @@ export async function agentInvoke(contractName: string, fn: string, userDid: str
       contract_id: contractName,
       contract_version: await contractVersion(contractName),
       function_name: fn,
-      pii_did: userDid,
+      ...(userDid ? { pii_did: userDid } : {}),
       input,
     },
   });

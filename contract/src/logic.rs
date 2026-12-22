@@ -63,6 +63,49 @@ pub fn record_key(did: &[u8]) -> Vec<u8> {
     hex::encode(did).into_bytes()
 }
 
+// ---- v0.4.0: BlindFill agent acting directly (no T3 member grant) ----
+// New testnet users have 0 credits and cannot make the T3 grant. The BlindFill agent then calls
+// directly and names the student in the input; the backend takes that DID from the student's own
+// signed-in T3 session and records their consent. Only this agent DID may name a subject.
+
+/// Compact DID (hex) of the BlindFill agent. Public identifier, not a secret.
+pub const AGENT_DID_HEX: &str = "7879fa9c14b2556aead8123f8d30aa581e25a120";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentCall {
+    subject: String,
+    #[serde(default)]
+    data: Option<serde_json::Value>,
+}
+
+/// Returns (record key, the function's real input).
+pub fn resolve_call(
+    calling_user: Option<&[u8]>,
+    authenticated: Option<&[u8]>,
+    is_delegated: bool,
+    input: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), FillError> {
+    let user = calling_user.ok_or(FillError::NoCallingUser)?;
+    let agent = hex::decode(AGENT_DID_HEX).unwrap_or_default();
+    let agent_direct = !is_delegated && user == agent.as_slice() && authenticated == Some(agent.as_slice());
+    if !agent_direct {
+        return Ok((record_key(user), input.to_vec()));
+    }
+    let call: AgentCall = serde_json::from_slice(input)
+        .map_err(|_| FillError::InvalidInput("agent call needs {subject, data}".into()))?;
+    let hex_id = call.subject.strip_prefix("did:t3n:").unwrap_or("");
+    if hex_id.len() != 40 || !hex_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err(FillError::InvalidInput("subject is not a did:t3n DID".into()));
+    }
+    if hex_id == AGENT_DID_HEX {
+        return Err(FillError::InvalidInput("subject cannot be the agent".into()));
+    }
+    let data = call.data.unwrap_or_else(|| serde_json::Value::Object(Default::default()));
+    let bytes = serde_json::to_vec(&data).map_err(|_| FillError::InvalidInput("bad data".into()))?;
+    Ok((hex_id.as_bytes().to_vec(), bytes))
+}
+
 // ---- profile ----
 
 fn valid_key(k: &str) -> bool {
