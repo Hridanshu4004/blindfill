@@ -75,7 +75,7 @@ export function parseFormHtml(html: string, publicId: string): ParsedForm {
 
 export async function fetchForm(url: string): Promise<ParsedForm> {
   const publicId = parseFormUrl(url);
-  const res = await fetch(`https://docs.google.com/forms/d/e/${publicId}/viewform`, { redirect: "follow" });
+  const res = await fetch(`https://docs.google.com/forms/d/e/${publicId}/viewform`, { redirect: "follow", signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`Form fetch failed: HTTP ${res.status}`);
   const finalHost = new URL(res.url).hostname;
   const html = await res.text();

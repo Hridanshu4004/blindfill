@@ -36,12 +36,39 @@ function session(req: express.Request) {
   return s;
 }
 
+// ---- sign-in abuse limits: each start emails an OTP and opens a T3 session ----
+// In memory, per instance. Emails are kept only as hashes.
+const START_WINDOW = 15 * 60_000, STARTS_PER_EMAIL = 3, STARTS_PER_MINUTE = 20, MAX_PENDING = 200;
+const startsByEmail = new Map<string, number[]>();
+let recentStarts: number[] = [];
+function allowStart(email: string): boolean {
+  const now = Date.now();
+  recentStarts = recentStarts.filter((t) => now - t < 60_000);
+  const key = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+  const hits = (startsByEmail.get(key) ?? []).filter((t) => now - t < START_WINDOW);
+  if (hits.length >= STARTS_PER_EMAIL || recentStarts.length >= STARTS_PER_MINUTE || pending.size >= MAX_PENDING) return false;
+  hits.push(now);
+  recentStarts.push(now);
+  startsByEmail.set(key, hits);
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, hits] of startsByEmail) if (hits.every((t) => now - t >= START_WINDOW)) startsByEmail.delete(k);
+}, START_WINDOW).unref();
+
 const app = express();
+app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb" }));
 
 const AGENT_FUNCTIONS = ["save-profile", "profile-keys", "fill-form"];
 
 function publicError(e: any): { status: number; error: string } {
+  if (e instanceof z.ZodError) {
+    // Issue paths and messages only: zod does not include input values in them.
+    const issues = e.issues.slice(0, 3).map((i) => `${i.path.join(".") || "request"}: ${i.message}`);
+    return { status: 400, error: `Invalid input. ${issues.join("; ")}` };
+  }
   const raw = String(e?.reason ?? e?.message ?? "error");
   if (/InsufficientCredit|OutOfCredit/i.test(raw)) {
     return { status: 503, error: "BlindFill is temporarily out of testnet credits. Please try again later." };
@@ -65,6 +92,7 @@ const route = (fn: (req: express.Request, res: express.Response) => Promise<unkn
 // 1. Email OTP sign-in → DID (read from the session, never constructed)
 app.post("/api/auth/start", route(async (req, res) => {
   const { email } = z.object({ email: z.string().email().max(200) }).parse(req.body);
+  if (!allowStart(email)) throw Object.assign(new Error("Too many sign-in attempts. Please wait a few minutes and try again."), { status: 429 });
   const id = randomUUID();
   let resolve!: (c: string) => void;
   const codeP = new Promise<string>((r) => (resolve = r));
@@ -87,6 +115,12 @@ app.post("/api/auth/verify", route(async (req, res) => {
   pending.delete(pendingId);
   res.json({ session: pendingId, did });
 }));
+
+// Sign-out ends the server session too (otherwise it stays valid for 12 h).
+app.post("/api/auth/logout", (req, res) => {
+  sessions.delete(String(req.header("x-session") ?? ""));
+  res.json({ signedOut: true });
+});
 
 // 2. User grants the agent save-profile, profile-keys and fill-form (docs.google.com only) —
 // 3. then seals their profile via the funded agent (new email-OTP users start with 0 T3 credits).
@@ -179,6 +213,16 @@ app.get("/api/stats", (_req, res) => {
     forms_parsed: rows.filter((r) => r.type === "form_parsed").length,
     forms_submitted: fills.length,
     repeat_users: [...perUser.values()].filter((n) => n >= 2).length,
+  });
+});
+
+// Last handler. Express's default one logs the error to stderr and echoes a stack trace, and
+// body-parser errors carry the raw request body (profile values on /api/profile). Never log or echo them.
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  if (status >= 500) console.error("unhandled error:", status, err?.type ?? err?.name ?? "error");
+  res.status(status).json({
+    error: status === 413 ? "Request too large." : status < 500 ? "Invalid request." : "Something went wrong. Please try again.",
   });
 });
 

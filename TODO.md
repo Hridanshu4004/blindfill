@@ -22,9 +22,10 @@
 - [ ] ANTHROPIC_API_KEY added and valid, but the account has $0 credit → AI mapping off; app falls back to manual choice
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
 - [x] Public GitHub repo pushed (github.com/Hridanshu4004/blindfill)
-- [ ] Commit + push the v0.2.0 contract fix
+- [x] Commit + push the v0.2.0 contract fix
 - [x] Render backend live: https://blindfill-api.onrender.com
 - [x] Vercel frontend live: https://blindfill-dun.vercel.app (/api proxied to Render, verified)
+- [x] Security pass: final JSON error handler (Express default logged raw request bodies = profile values), sign-in limits (3 per email / 15 min, 20 per min, 200 pending), server-side sign-out, readable zod errors, form fetch timeout, anti-framing headers on Vercel
 - [ ] Events persist in a JSONL file; Render disk is wiped on redeploy → move to Supabase before launch
 - [ ] Demo video
 

@@ -32,6 +32,7 @@ export default function App() {
   const [did, setDid] = useState(sessionStorage.getItem("bf_did") || "");
   const [expired, setExpired] = useState(false);
   function signOut(timeout = false) {
+    if (!timeout) api("/auth/logout", {}).catch(() => {});
     setSession("");
     sessionStorage.removeItem("bf_did");
     setDid("");
