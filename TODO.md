@@ -20,7 +20,7 @@
 - [x] Email-OTP sign-in works on the live site
 - [x] Contract v0.3.0 (id 1347): agent saves the profile for a student who granted it (students start with 0 credits). Verified with the dev account
 - [x] Plan B, contract v0.4.0 (id 1360): new students with 0 credits get consent recorded by BlindFill and agent-direct calls. Verified on testnet with a fictional DID
-- [ ] Live test Plan B on the site with a fresh email (sign in, Allow, Seal, Fill)
+- [ ] Plan B (agent-direct) refused by T3 since ~2026-12-24 (`not_a_tenant_member`); delegated path works for accounts with credits
 - [ ] T3 reply (Telegram) on credits for end users; if they enable it, the real T3 grant path is used automatically
 - [ ] ANTHROPIC_API_KEY added and valid, but the account has $0 credit → AI mapping off; app falls back to manual choice
 - [x] README (architecture diagram, honest status), LICENSE (MIT + Apache-2.0 contract), render.yaml, vercel.json, parser test
