@@ -72,3 +72,4 @@ Status key: VERIFIED-TYPES = confirmed in installed .d.ts; DOCS = stated in docs
 - Tradeoff: in app mode T3 does not enforce the student's consent, BlindFill does; T3's audit shows the agent as actor.
 - A delegated call for the dev DID on v0.4.0 returned HTTP 403 without a fresh grant: grants look tied to the
   contract version. The app re-grants on every Allow.
+- 2026-12-24: an external tester (own credits) made the T3 grant, then Seal failed with `not_a_tenant_member` (delegated call for a non-org member). Backend now falls back to app mode on that error.

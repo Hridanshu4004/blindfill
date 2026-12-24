@@ -65,7 +65,20 @@ const DID_RE = /^did:t3n:[0-9a-f]{40}$/;
 /** Contract call for a signed-in student who allowed access. The DID comes only from their T3 session. */
 function forStudent(s: Session, fn: string, input: unknown) {
   if (!s.access) throw Object.assign(new Error("allow access first"), { status: 403 });
-  if (s.access === "t3") return agentInvoke(CONTRACT, fn, s.did, input);
+  if (s.access === "t3") {
+    // A student with their own credits can make the T3 grant, but T3 then refuses the delegated call
+    // with not_a_tenant_member (they aren't in our org). Fall back to consent recorded by BlindFill.
+    return agentInvoke(CONTRACT, fn, s.did, input).catch((e: any) => {
+      if (!/not_a_tenant_member/.test(`${e?.reason ?? ""} ${e?.message ?? ""}`)) throw e;
+      s.access = "app";
+      logEvent(s.did, "access_fallback");
+      return direct(s, fn, input);
+    });
+  }
+  return direct(s, fn, input);
+}
+
+function direct(s: Session, fn: string, input: unknown) {
   if (!DID_RE.test(s.did)) throw Object.assign(new Error("unexpected DID format"), { status: 400 });
   return agentInvoke(CONTRACT, fn, undefined, { subject: s.did, data: input });
 }
