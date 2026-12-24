@@ -94,7 +94,7 @@ function publicError(e: any): { status: number; error: string } {
     return { status: 400, error: `Invalid input. ${issues.join("; ")}` };
   }
   const raw = String(e?.reason ?? e?.message ?? "error");
-  if (/InsufficientCredit|OutOfCredit/i.test(raw)) {
+  if (/InsufficientCredit|insufficient_credit|OutOfCredit/i.test(raw)) {
     return { status: 503, error: "BlindFill is temporarily out of testnet credits. Please try again later." };
   }
   if (/DelegatedCallerNotAllowed|only the user can do this|not authorized|delegat/i.test(raw)) {
