@@ -73,3 +73,4 @@ Status key: VERIFIED-TYPES = confirmed in installed .d.ts; DOCS = stated in docs
 - A delegated call for the dev DID on v0.4.0 returned HTTP 403 without a fresh grant: grants look tied to the
   contract version. The app re-grants on every Allow.
 - 2026-12-24: an external tester (own credits) made the T3 grant, then Seal failed with `not_a_tenant_member` (delegated call for a non-org member). Backend now falls back to app mode on that error.
+- 2026-12-24: second dev account (did:t3n:2a07ce30…, 20,000 credits) cannot fund our agent: fundAgent needs an admin of the agent's org. Moved a copy there: org did:t3n:446cd741…, agent did:t3n:50993718… (funded 4,000), contract v0.5.0 id 1440, private map profiles, tenant grant to the agent. Every agent call still failed with `not_a_tenant_member` (tenant me() and myOrgs look the same as the working dev setup). Cause unknown; asked T3. Live app stays on the old tenant.
